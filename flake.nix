@@ -1,54 +1,52 @@
 {
-  description = "embassy flake";
+  description = "rust flake";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    flake-utils.url = "github:numtide/flake-utils";
+    systems.url = "github:nix-systems/default";
+    flake-parts.url = "github:hercules-ci/flake-parts";
     fenix = {
       url = "github:nix-community/fenix/monthly";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     naersk = {
       url = "github:nix-community/naersk";
-      inputs.nixpkgs.follows = "nixpkgs";
       inputs.fenix.follows = "fenix";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
-  outputs = { self, nixpkgs, flake-utils, fenix, naersk }:
-    flake-utils.lib.eachDefaultSystem (system:
+  outputs = inputs@{ flake-parts, ... }:
+    flake-parts.lib.mkFlake { inherit inputs; } ({ ... }: {
+      systems = import inputs.systems;
+      perSystem = { pkgs, system, inputs', ... }: 
       let
-        pkgs = import nixpkgs {
-          inherit system;
-          overlays = [
-            fenix.overlays.default 
-          ];
-        };
-        rust-toolchain = pkgs.fenix.complete.toolchain;
-      in
-      {
+        fpkgs = inputs'.fenix.packages;
+        rust-toolchain = fpkgs.stable.toolchain;
+      in {
         devShells.default =
         pkgs.mkShell {
-          buildInputs = with pkgs; [
+          nativeBuildInputs = with pkgs; [
             rust-toolchain
-            rust-analyzer-nightly
+            rust-analyzer
 
             # extra cargo tools
             cargo-edit
             cargo-expand
+            cargo-show-asm
+            cargo-binutils
           ];
 
           # set the rust src for rust_analyzer
           RUST_SRC_PATH = "${rust-toolchain}/lib/rustlib/src/rust/library";
         };
-
         packages.default = 
         let
           cargoToml = builtins.fromTOML (builtins.readFile ./Cargo.toml);
         in
-        (naersk.lib.${system}.override {
-          cargo = rust-toolchain;
-          rustc = rust-toolchain;
+        (inputs.naersk.lib.${system}.override {
+          cargo = fpkgs.stable.minimalToolchain;
+          rustc = fpkgs.stable.minimalToolchain;
         }).buildPackage {
           src = ./.;
           # set mainProgram variable for lib.getExe to work
@@ -56,6 +54,7 @@
             meta = (old.meta or {}) // { mainProgram = cargoToml.package.name; };
           };
         };
-      }
-    );
+      };
+    });
 }
+
