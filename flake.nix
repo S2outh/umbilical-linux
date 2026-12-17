@@ -22,7 +22,7 @@
       perSystem = { pkgs, system, inputs', ... }: 
       let
         fpkgs = inputs'.fenix.packages;
-        rust-toolchain = fpkgs.stable.toolchain;
+        rust-toolchain = fpkgs.complete.toolchain;
       in {
         devShells.default =
         pkgs.mkShell {
@@ -45,8 +45,8 @@
           cargoToml = builtins.fromTOML (builtins.readFile ./Cargo.toml);
         in
         (inputs.naersk.lib.${system}.override {
-          cargo = fpkgs.stable.minimalToolchain;
-          rustc = fpkgs.stable.minimalToolchain;
+          cargo = fpkgs.default.toolchain;
+          rustc = fpkgs.default.toolchain;
         }).buildPackage {
           src = ./.;
           # set mainProgram variable for lib.getExe to work
